@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "pattern": ["iii", " g ", "ppp"], "key": {"i": "minecraft:iron_ingot", "g": "minecraft:gunpowder", "p": "#minecraft:planks"}, "result": {"id": "ramadan:cannon"}}

@@ -68,6 +68,7 @@ public class Ramadan implements ModInitializer {
     @Override
     public void onInitialize() {
         for (String c : COLORS) lantern("lantern_" + c);
+        cannonItem();
         loadConfig();
 
         UseItemCallback.EVENT.register((player, level, hand) -> {
@@ -103,6 +104,13 @@ public class Ramadan implements ModInitializer {
             action(root, "food", this::food);
             action(root, "lanterns", s -> { for (String c : COLORS) run(s, "give @a ramadan:lantern_" + c + " 8"); });
             action(root, "cannon", this::cannon);
+            root.then(Commands.literal("removecannon").executes(ctx -> {
+                var p = ctx.getSource().getPosition();
+                run(ctx.getSource().getServer(), String.format(Locale.ROOT,
+                        "execute positioned %.2f %.2f %.2f run kill @e[tag=rmd_mc,sort=nearest,limit=1,distance=..6]", p.x, p.y, p.z));
+                return 1;
+            }));
+            action(root, "sambousa", this::sambousa);
             action(root, "decorate", this::decorate);
             action(root, "eid", this::eid);
             root.then(Commands.literal("village").executes(ctx -> {
@@ -195,6 +203,7 @@ public class Ramadan implements ModInitializer {
         run(s, "tellraw @a {text:\"تحدي اليوم: " + CHALLENGES[win] + "\",color:\"red\"}");
         if (win == 0) for (String mob : new String[]{"husk", "husk", "spider"})
             run(s, "execute at @a run summon minecraft:" + mob + " ~8 ~1 ~");
+        if (win == 0) sambousa(s);
         if (win == 1) run(s, "effect give @a minecraft:hunger 60 3");
         if (win == 2) run(s, "give @a minecraft:bread 10");
     }
@@ -210,7 +219,8 @@ public class Ramadan implements ModInitializer {
     }
 
     private void tick(MinecraftServer s) {
-        if (recoil > 0 && --recoil == 0) frame(s, "rmd_cannon", "cannon");
+        sambousaTick(s);
+        if (recoil > 0 && --recoil == 0) { frame(s, "rmd_cannon", "cannon"); frame(s, "rmd_mc", "cannon"); }
         String sub = newSubs.poll();
         if (sub != null) subscriber(s, sub);
         Msg m = chat.poll();
@@ -268,12 +278,53 @@ public class Ramadan implements ModInitializer {
                 + model + "\"}}}");
     }
 
+    // ---------- sambousa monster: an invisible husk carrying the model ----------
+    private void sambousa(MinecraftServer s) {
+        run(s, "execute at @p run summon minecraft:husk ~5 ~ ~5 {Tags:[\"rmd_sm\"],CustomName:\"وحش السمبوسة\",PersistenceRequired:1b,"
+                + "attributes:[{id:\"minecraft:max_health\",base:40}],Health:40f,"
+                + "active_effects:[{id:\"minecraft:invisibility\",duration:-1,show_particles:0b}],"
+                + "Passengers:[{id:\"minecraft:item_display\",Tags:[\"rmd_sf\"],"
+                + "item:{id:\"minecraft:stick\",components:{\"minecraft:item_model\":\"ramadan:sambousa\"}},"
+                + "transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],translation:[0f,-1f,0f],scale:[2f,2f,2f]}}]}");
+    }
+
+    private void sambousaTick(MinecraftServer s) {
+        // turn the model with the husk, and remove it once the husk is dead
+        run(s, "execute as @e[tag=rmd_sm] at @s on passengers run rotate @s ~ 0");
+        run(s, "tag @e[tag=rmd_sf] remove rmd_ride");
+        run(s, "execute as @e[tag=rmd_sm] on passengers run tag @s add rmd_ride");
+        run(s, "kill @e[tag=rmd_sf,tag=!rmd_ride]");
+    }
+
+    // ---------- craftable cannon: use it on a block to place it ----------
+    private static void cannonItem() {
+        ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath("ramadan", "cannon"));
+        Item item = Registry.register(BuiltInRegistries.ITEM, key, new Item(new Item.Properties().setId(key).stacksTo(16)));
+        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            var stack = player.getItemInHand(hand);
+            if (stack.getItem() != item || level.dimension() != net.minecraft.world.level.Level.OVERWORLD)
+                return InteractionResult.PASS;
+            if (!level.isClientSide()) {
+                var pos = hit.getBlockPos().relative(hit.getDirection());
+                run(level.getServer(), String.format(Locale.ROOT, "summon minecraft:item_display %.1f %d %.1f {Tags:[\"rmd_mc\"],"
+                        + "Rotation:[%.1ff,0f],item:{id:\"minecraft:stick\",components:{\"minecraft:item_model\":\"ramadan:cannon\"}},"
+                        + "transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],translation:[0f,0f,0f],scale:[2f,2f,2f]}}",
+                        pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5, player.getYRot()));
+                if (!player.isCreative()) stack.shrink(1);
+            }
+            return InteractionResult.SUCCESS;
+        });
+    }
+
     // ---------- things ----------
     private void cannon(MinecraftServer s) {
         run(s, "kill @e[tag=rmd_cannon]");
         String where = village == null ? "~4 ~1 ~6" : village[0] + " " + (village[1] + 1) + " " + (village[2] - 4);
         display(s, where, "cannon_fire", "rmd_cannon", 2);
         recoil = 10;
+        // the cannons that players placed fire too
+        frame(s, "rmd_mc", "cannon_fire");
+        run(s, "execute at @e[tag=rmd_mc] run particle minecraft:campfire_cosy_smoke ~ ~0.5 ~ 0.3 0.3 0.3 0.03 40");
         run(s, "execute at @e[tag=rmd_cannon] run particle minecraft:campfire_cosy_smoke ~ ~0.5 ~ 0.3 0.3 0.3 0.03 40");
         run(s, "execute as @a at @s run playsound minecraft:entity.generic.explode master @s ~ ~ ~ 4 0.6");
         run(s, "execute at @a run particle minecraft:explosion_emitter ~ ~6 ~8");
