@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "pattern": [" g ", "gdg", " t "], "key": {"g": "minecraft:gold_nugget", "d": "minecraft:green_dye", "t": "minecraft:torch"}, "result": {"id": "ramadan:lantern_green"}}

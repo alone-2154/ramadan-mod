@@ -1,0 +1,1 @@
+{"schemaVersion": 1, "id": "ramadan", "version": "1.2.0", "name": "Ramadan", "environment": "*", "entrypoints": {"main": ["ramadan.Ramadan"], "client": ["ramadan.RamadanHud"]}, "depends": {"fabricloader": ">=0.19.5", "minecraft": "~26.3", "fabric-api": "*", "java": ">=25"}}
